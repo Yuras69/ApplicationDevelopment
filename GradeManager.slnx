@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="GradeManager.Core/GradeManager.Core.csproj" />
+  <Project Path="GradeManager.Tests/GradeManager.Tests.csproj" />
+  <Project Path="GradeManager/GradeManager.csproj" />
+</Solution>
