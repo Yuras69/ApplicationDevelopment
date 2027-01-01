@@ -1,0 +1,20 @@
+@* One line of a form: the label, a ruled space to write in, and any problem with it.
+   The message sits outside the label so that screen readers announce the label alone. *@
+@using System.Linq.Expressions
+
+<div class="form-line">
+    <label>
+        <span>@Label</span>
+        @ChildContent
+    </label>
+    @if (For is not null)
+    {
+        <ValidationMessage For="For" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public Expression<Func<object?>>? For { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

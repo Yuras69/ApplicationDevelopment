@@ -1,0 +1,30 @@
+@* Draws a subject's 100% as a ruler, cut where one assessment ends and the next begins. *@
+<div class="ruler @(ShowScale ? "scaled" : "")" role="img" aria-label="@Description">
+    @foreach (var component in Components.Where(component => component.Weighting > 0))
+    {
+        <span style="flex-grow: @component.Weighting" title="@Describe(component)">
+            <b>@component.Weighting</b> @component.Name
+        </span>
+    }
+    @if (Missing > 0)
+    {
+        <span class="missing" style="flex-grow: @Missing" title="@Missing% is not assigned">
+            <b>@Missing</b> left
+        </span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AssessmentComponent> Components { get; set; } = [];
+
+    /// <summary>Adds a tick for every 10%. Used on the form, where there is room for it.</summary>
+    [Parameter] public bool ShowScale { get; set; }
+
+    private int Missing =>
+        AcademicRules.RequiredWeighting - Components.Sum(component => component.Weighting);
+
+    private string Description => string.Join(", ", Components.Select(Describe));
+
+    private static string Describe(AssessmentComponent component) =>
+        $"{component.Name} {component.Weighting}%";
+}

@@ -1,0 +1,131 @@
+@* Everything shown before sign-in: first-time setup, sign in, unlock and password reset. *@
+@inject AuthService Auth
+
+<main class="cover">
+    <section class="cover-label">
+        <p class="cover-title">Grade Manager</p>
+
+        @if (_recoveryCode is not null)
+        {
+            <h1>Save your recovery code</h1>
+            <p>Write this down and keep it somewhere safe. It is the only way back in if you forget your password, and it will not be shown again.</p>
+            <p class="recovery-code">@_recoveryCode</p>
+            <button class="button primary" @onclick="Finish">I have saved it</button>
+        }
+        else
+        {
+            <h1>@Heading</h1>
+            <form @onsubmit="Submit">
+                <Alert Message="@_error" />
+
+                @if (_isResetting)
+                {
+                    <label class="label-line">
+                        <span>Recovery code</span>
+                        <input @bind="_typedCode" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" />
+                    </label>
+                }
+                else if (Auth.State != AuthState.Locked)
+                {
+                    <label class="label-line">
+                        <span>Username</span>
+                        <input @bind="_username" autocomplete="username" />
+                    </label>
+                }
+
+                <label class="label-line">
+                    <span>@(_isResetting ? "New password or PIN" : "Password or PIN")</span>
+                    <input type="password" @bind="_password" />
+                </label>
+
+                @if (IsChoosingPassword)
+                {
+                    <p class="hint">At least 8 characters, or a PIN of at least 6 digits.</p>
+                    <label class="label-line">
+                        <span>Repeat it</span>
+                        <input type="password" @bind="_repeatedPassword" />
+                    </label>
+                }
+
+                <button class="button primary" type="submit">@SubmitLabel</button>
+            </form>
+
+            @if (Auth.State != AuthState.NeedsSetup)
+            {
+                <button class="link" @onclick="ToggleReset">
+                    @(_isResetting ? "Back" : "Forgot your password?")
+                </button>
+            }
+        }
+    </section>
+</main>
+
+@code {
+    private string _username = "";
+    private string _password = "";
+    private string _repeatedPassword = "";
+    private string _typedCode = "";
+    private string? _recoveryCode;
+    private string? _error;
+    private bool _isResetting;
+
+    private bool IsChoosingPassword => _isResetting || Auth.State == AuthState.NeedsSetup;
+
+    private string Heading => _isResetting ? "Reset your password" : Auth.State switch
+    {
+        AuthState.NeedsSetup => "Create your account",
+        AuthState.Locked => $"Locked by {Auth.Username}",
+        _ => "Sign in"
+    };
+
+    private string SubmitLabel => _isResetting ? "Reset password" : Auth.State switch
+    {
+        AuthState.NeedsSetup => "Create account",
+        AuthState.Locked => "Unlock",
+        _ => "Sign in"
+    };
+
+    private void Submit()
+    {
+        _error = null;
+        try
+        {
+            if (IsChoosingPassword && _password != _repeatedPassword)
+            {
+                throw new AppException("The two passwords do not match.");
+            }
+
+            if (_isResetting)
+            {
+                _recoveryCode = Auth.ResetPassword(_typedCode, _password);
+                _username = Auth.Username;
+            }
+            else if (Auth.State == AuthState.NeedsSetup)
+            {
+                _recoveryCode = Auth.CreateAccount(_username, _password);
+            }
+            else if (Auth.State == AuthState.Locked)
+            {
+                Auth.Unlock(_password);
+            }
+            else
+            {
+                Auth.SignIn(_username, _password);
+            }
+        }
+        catch (AppException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    // The password was set a moment ago, so the user does not have to type it again.
+    private void Finish() => Auth.SignIn(_username, _password);
+
+    private void ToggleReset()
+    {
+        _isResetting = !_isResetting;
+        _error = null;
+        _password = _repeatedPassword = _typedCode = "";
+    }
+}

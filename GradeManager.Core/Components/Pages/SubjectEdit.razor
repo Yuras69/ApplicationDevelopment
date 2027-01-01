@@ -1,0 +1,138 @@
+@page "/subjects/new"
+@page "/subjects/{Id:int}"
+@inject NavigationManager Navigation
+@inject NotificationService Notifications
+@inject ProgrammeService Programmes
+@inject SubjectService Subjects
+
+<section class="sheet padded">
+    @if (_subject is null)
+    {
+        <Alert Message="@_error" />
+        <a href="/subjects">Back to subjects</a>
+    }
+    else if (_programmes.Count == 0)
+    {
+        <p>Every subject belongs to a programme. <a href="/programmes">Add a programme first.</a></p>
+    }
+    else
+    {
+        <EditForm Model="_subject" OnValidSubmit="Save" class="form">
+            <DataAnnotationsValidator />
+            <h1>@(Id is null ? "New subject" : _savedName)</h1>
+
+            <FormLine Label="Subject code" For="() => _subject.Code">
+                <InputText @bind-Value="_subject.Code" class="short" />
+            </FormLine>
+            <FormLine Label="Subject name" For="() => _subject.Name">
+                <InputText @bind-Value="_subject.Name" />
+            </FormLine>
+            <FormLine Label="Programme" For="() => _subject.ProgrammeId">
+                <InputSelect @bind-Value="_subject.ProgrammeId">
+                    <option value="0">Choose a programme</option>
+                    @foreach (var programme in _programmes)
+                    {
+                        <option value="@programme.Id">@programme.Name</option>
+                    }
+                </InputSelect>
+            </FormLine>
+            <FormLine Label="Semester">
+                <InputSelect @bind-Value="_subject.Semester" class="short">
+                    @for (var semester = 1; semester <= AcademicRules.MaximumSemester; semester++)
+                    {
+                        <option value="@semester">@semester</option>
+                    }
+                </InputSelect>
+            </FormLine>
+            <FormLine Label="Credit hours" For="() => _subject.CreditHours">
+                <InputNumber @bind-Value="_subject.CreditHours" class="short" />
+            </FormLine>
+
+            <h2>How the 100% is made up</h2>
+            <MarkRuler Components="_subject.Components" ShowScale="true" />
+            <p class="ruler-note @(IsBalanced ? "" : "wrong")">@WeightingNote</p>
+
+            <table class="ruled components">
+                <thead><tr><th>Assessment</th><th>Marked out of</th><th>Counts for (%)</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var component in _subject.Components)
+                    {
+                        <tr @key="component">
+                            <td><input aria-label="Assessment name" list="assessment-names" @bind="component.Name" /></td>
+                            <td><input aria-label="Maximum marks" type="number" min="1" max="1000" @bind="component.MaximumMarks" /></td>
+                            <td><input aria-label="Weighting" type="number" min="1" max="100" @bind="component.Weighting" @bind:event="oninput" /></td>
+                            <td><button type="button" class="link danger" @onclick="() => _subject.Components.Remove(component)">Remove</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <datalist id="assessment-names">
+                <option value="Coursework"></option>
+                <option value="Practical Exam"></option>
+                <option value="Group Coursework"></option>
+                <option value="Unseen Exam"></option>
+            </datalist>
+            <button type="button" class="link" @onclick="AddComponent">Add another assessment</button>
+
+            <Alert Message="@_error" />
+            <div class="form-foot">
+                <button class="button primary" type="submit">Save subject</button>
+                <a href="/subjects">Cancel</a>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private List<Programme> _programmes = [];
+    private Subject? _subject;
+    private string _savedName = "";
+    private string? _error;
+
+    private bool IsBalanced => _subject?.TotalWeighting == AcademicRules.RequiredWeighting;
+
+    private string WeightingNote => (AcademicRules.RequiredWeighting - _subject!.TotalWeighting) switch
+    {
+        0 => "All 100% is assigned.",
+        > 0 and var missing => $"{missing}% still has to be assigned.",
+        var over => $"This is {-over}% too much."
+    };
+
+    protected override void OnParametersSet()
+    {
+        _programmes = Programmes.GetAll();
+        try
+        {
+            _subject = Id is int id
+                ? Subjects.Get(id)
+                : new Subject { Components = [new AssessmentComponent { Name = "Coursework" }] };
+            _savedName = _subject.Name;
+        }
+        catch (AppException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    // A new row starts with whatever weighting is still missing.
+    private void AddComponent() => _subject!.Components.Add(new AssessmentComponent
+    {
+        Weighting = Math.Max(0, AcademicRules.RequiredWeighting - _subject.TotalWeighting)
+    });
+
+    private void Save()
+    {
+        try
+        {
+            Subjects.Save(_subject!);
+            Notifications.Show($"{_subject!.Name} was saved.");
+            Navigation.NavigateTo("/subjects");
+        }
+        catch (AppException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+}

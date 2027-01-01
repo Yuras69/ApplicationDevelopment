@@ -1,0 +1,18 @@
+@* A short row of options where exactly one is chosen. *@
+@typeparam T
+
+<div class="choices" role="group" aria-label="@Label">
+    @foreach (var (value, text) in Options)
+    {
+        <button type="button"
+                aria-pressed="@(EqualityComparer<T>.Default.Equals(value, Value) ? "true" : "false")"
+                @onclick="() => ValueChanged.InvokeAsync(value)">@text</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IEnumerable<(T Value, string Text)> Options { get; set; } = [];
+    [Parameter] public T Value { get; set; } = default!;
+    [Parameter] public EventCallback<T> ValueChanged { get; set; }
+}

@@ -1,0 +1,47 @@
+@* The contents page of the register: every programme, and the semesters in use under it. *@
+<nav class="index" aria-label="Classes">
+    <button aria-pressed="@Pressed(new ClassSelection())" @onclick="() => Select(null, null)">
+        @AllLabel <span>@Counts.Sum(count => count.Count)</span>
+    </button>
+
+    @foreach (var programme in Programmes)
+    {
+        var semesters = Counts.Where(count => count.ProgrammeId == programme.Id).ToList();
+        <button class="index-programme" title="@programme.Name"
+                aria-pressed="@Pressed(new ClassSelection(programme.Id))"
+                @onclick="() => Select(programme.Id, null)">
+            @programme.Code <span>@semesters.Sum(count => count.Count)</span>
+        </button>
+        @foreach (var (_, semester, count) in semesters)
+        {
+            <button class="index-semester"
+                    aria-pressed="@Pressed(new ClassSelection(programme.Id, semester))"
+                    @onclick="() => Select(programme.Id, semester)">
+                Semester @semester <span>@count</span>
+            </button>
+        }
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public string AllLabel { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<Programme> Programmes { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ClassCount> Counts { get; set; } = [];
+    [Parameter, EditorRequired] public ClassSelection Selected { get; set; } = new();
+    [Parameter] public EventCallback<ClassSelection> SelectedChanged { get; set; }
+
+    /// <summary>The heading for a selection, such as "BSC-CS, semester 2".</summary>
+    public static string Describe(
+        ClassSelection selection, IEnumerable<Programme> programmes, string allLabel)
+    {
+        var programme = programmes.FirstOrDefault(item => item.Id == selection.ProgrammeId);
+        return programme is null ? allLabel
+            : selection.Semester is int semester ? $"{programme.Code}, semester {semester}"
+            : programme.Name;
+    }
+
+    private string Pressed(ClassSelection selection) => selection == Selected ? "true" : "false";
+
+    private Task Select(int? programmeId, int? semester) =>
+        SelectedChanged.InvokeAsync(new ClassSelection(programmeId, semester));
+}

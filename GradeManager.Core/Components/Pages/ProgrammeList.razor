@@ -1,0 +1,113 @@
+@page "/programmes"
+@inject NotificationService Notifications
+@inject ProgrammeService Programmes
+
+@* Entries are changed in place, and a new one is written on the empty line at the end. *@
+<section class="sheet padded">
+    <h1>Programmes</h1>
+    <Alert Message="@_error" />
+
+    <div class="lines">
+        @foreach (var programme in _programmes)
+        {
+            if (programme.Id == _editing.Id)
+            {
+                @EntryForm
+            }
+            else
+            {
+                <div class="line" @key="programme.Id">
+                    <span class="margin figures">@programme.Code</span>
+                    <span>@programme.Name</span>
+                    <span class="line-actions">
+                        <button class="link" aria-label="Edit @programme.Code" @onclick="() => Edit(programme)">Edit</button>
+                        <button class="link danger" aria-label="Delete @programme.Code" @onclick="() => _pendingDelete = programme">Delete</button>
+                    </span>
+                </div>
+            }
+        }
+        @if (_editing.Id == 0)
+        {
+            @EntryForm
+        }
+    </div>
+</section>
+
+@if (_pendingDelete is not null)
+{
+    <ConfirmDialog Title="@($"Delete {_pendingDelete.Code}?")"
+                   Message="A programme can only be deleted when it has no students or subjects."
+                   OnConfirm="Delete" OnCancel="() => _pendingDelete = null" />
+}
+
+@code {
+    private List<Programme> _programmes = [];
+    private Programme _editing = new();
+    private Programme? _pendingDelete;
+    private string? _error;
+
+    private RenderFragment EntryForm => @<EditForm Model="_editing" OnValidSubmit="Save" class="line">
+        <DataAnnotationsValidator />
+        <div class="margin">
+            <InputText @bind-Value="_editing.Code" aria-label="Code" placeholder="Code" />
+            <ValidationMessage For="() => _editing.Code" />
+        </div>
+        <div>
+            <InputText @bind-Value="_editing.Name" aria-label="Name" placeholder="Name of the programme" />
+            <ValidationMessage For="() => _editing.Name" />
+        </div>
+        <span class="line-actions">
+            <button class="button primary" type="submit">@(_editing.Id == 0 ? "Add" : "Save")</button>
+            @if (_editing.Id != 0)
+            {
+                <button type="button" class="link" @onclick="() => _editing = new Programme()">Cancel</button>
+            }
+        </span>
+    </EditForm>;
+
+    protected override void OnInitialized() => _programmes = Programmes.GetAll();
+
+    // Edits a copy, so that cancelling leaves the row in the table unchanged.
+    private void Edit(Programme programme) => _editing = new Programme
+    {
+        Id = programme.Id,
+        Code = programme.Code,
+        Name = programme.Name
+    };
+
+    private void Save() => Run(() =>
+    {
+        Programmes.Save(_editing);
+        Notifications.Show($"{_editing.Code} was saved.");
+        _editing = new Programme();
+    });
+
+    private void Delete()
+    {
+        var programme = _pendingDelete!;
+        _pendingDelete = null;
+        Run(() =>
+        {
+            Programmes.Delete(programme.Id);
+            Notifications.Show($"{programme.Code} was deleted.");
+            if (_editing.Id == programme.Id)
+            {
+                _editing = new Programme();
+            }
+        });
+    }
+
+    private void Run(Action action)
+    {
+        _error = null;
+        try
+        {
+            action();
+            _programmes = Programmes.GetAll();
+        }
+        catch (AppException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+}

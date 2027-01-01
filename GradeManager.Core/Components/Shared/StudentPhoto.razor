@@ -1,0 +1,15 @@
+@* A passport-style photo, or an empty box of the same size. *@
+@if (Photo is null)
+{
+    <div class="photo">@ChildContent</div>
+}
+else
+{
+    <img class="photo" alt="Photo of the student"
+         src="data:@StudentService.PhotoType(Photo);base64,@Convert.ToBase64String(Photo)" />
+}
+
+@code {
+    [Parameter] public byte[]? Photo { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

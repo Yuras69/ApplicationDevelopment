@@ -1,0 +1,85 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthService Auth
+@inject NavigationManager Navigation
+@inject NotificationService Notifications
+
+<header class="binder">
+    <nav class="tabs" aria-label="Main">
+        @foreach (var (address, label) in Tabs)
+        {
+            <a href="/@address" aria-current="@(address == _section ? "page" : null)">@label</a>
+        }
+    </nav>
+    <div class="binder-user">
+        <span>@Auth.Username</span>
+        <button @onclick="Auth.Lock">Lock</button>
+        <button @onclick="Auth.SignOut">Sign out</button>
+    </div>
+</header>
+
+<main class="desk">
+    <ErrorBoundary @ref="_errorBoundary">
+        <ChildContent>@Body</ChildContent>
+        <ErrorContent>
+            <section class="sheet padded">
+                <h1>Something went wrong</h1>
+                <p>Your saved records are safe. The details are in the log file. Choose a tab above to carry on.</p>
+            </section>
+        </ErrorContent>
+    </ErrorBoundary>
+</main>
+
+<div class="slip-area" role="status">
+    @if (_message is not null)
+    {
+        <div class="slip">@_message</div>
+    }
+</div>
+
+@code {
+    private const string FirstTab = "students";
+
+    private static readonly (string Address, string Label)[] Tabs =
+    [
+        (FirstTab, "Register"),
+        ("subjects", "Subjects"),
+        ("programmes", "Programmes"),
+        ("settings", "Settings")
+    ];
+
+    private static readonly TimeSpan MessageDuration = TimeSpan.FromSeconds(4);
+
+    private ErrorBoundary? _errorBoundary;
+    private string _section = FirstTab;
+    private string? _message;
+    private int _messageNumber;
+
+    protected override void OnInitialized() => Notifications.Shown += ShowMessage;
+
+    protected override void OnParametersSet()
+    {
+        // "subjects/3" belongs to the "subjects" tab. The start page is the register.
+        var section = Navigation.ToBaseRelativePath(Navigation.Uri).Split('/', '?')[0];
+        _section = section.Length == 0 ? FirstTab : section;
+
+        // Moving to another page clears any earlier error.
+        _errorBoundary?.Recover();
+    }
+
+    private void ShowMessage(string message) => InvokeAsync(async () =>
+    {
+        var number = ++_messageNumber;
+        _message = message;
+        StateHasChanged();
+
+        await Task.Delay(MessageDuration);
+        if (number == _messageNumber)
+        {
+            _message = null;
+            StateHasChanged();
+        }
+    });
+
+    public void Dispose() => Notifications.Shown -= ShowMessage;
+}

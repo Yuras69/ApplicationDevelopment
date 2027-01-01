@@ -1,0 +1,105 @@
+@page "/subjects"
+@inject NotificationService Notifications
+@inject PreferenceService Preferences
+@inject ProgrammeService Programmes
+@inject SubjectService Subjects
+
+<div class="sheet register">
+    <ClassIndex AllLabel="@Everything" Programmes="_programmes" Counts="_counts"
+                Selected="_class" SelectedChanged="ChangeClass" />
+
+    <section class="roll">
+        <header class="sheet-head">
+            <h1>@ClassIndex.Describe(_class, _programmes, Everything)</h1>
+            <a class="button primary" href="/subjects/new">Add subject</a>
+        </header>
+
+        <div class="finder">
+            <input type="search" aria-label="Find a subject" placeholder="Find by code or name"
+                   @bind="_search" @bind:event="oninput" @bind:after="ShowFirstPage" />
+        </div>
+
+        @if (_subjects.Items.Count == 0)
+        {
+            <p class="nothing">No subjects here. Try another class or a shorter search.</p>
+        }
+
+        @* The list arrives sorted by semester, so each group becomes one part of the page. *@
+        @foreach (var semester in _subjects.Items.GroupBy(subject => subject.Semester))
+        {
+            <h2 class="semester">Semester @semester.Key</h2>
+            @foreach (var subject in semester)
+            {
+                <article class="subject" @key="subject.Id">
+                    <div class="margin figures">@subject.Code</div>
+                    <div class="subject-body">
+                        <div class="subject-line">
+                            <a href="/subjects/@subject.Id">@subject.Name</a>
+                            <span>@subject.ProgrammeCode, @subject.CreditHours credit hours</span>
+                            <button class="link danger" aria-label="Delete @subject.Name"
+                                    @onclick="() => _pendingDelete = subject">Delete</button>
+                        </div>
+                        <MarkRuler Components="subject.Components" />
+                    </div>
+                </article>
+            }
+        }
+
+        <Pager Page="_subjects.Page" PageSize="_subjects.PageSize" PageCount="_subjects.PageCount"
+               TotalCount="_subjects.TotalCount" PageChanged="Load" />
+    </section>
+</div>
+
+@if (_pendingDelete is not null)
+{
+    <ConfirmDialog Title="@($"Delete {_pendingDelete.Name}?")"
+                   Message="This permanently removes the subject and its assessments."
+                   OnConfirm="Delete" OnCancel="() => _pendingDelete = null" />
+}
+
+@code {
+    private const string Everything = "All subjects";
+
+    private List<Programme> _programmes = [];
+    private List<ClassCount> _counts = [];
+    private PagedResult<Subject> _subjects = new([], 0, 1, 1);
+    private Subject? _pendingDelete;
+
+    private ClassSelection _class = new();
+    private string _search = "";
+
+    protected override void OnInitialized()
+    {
+        _programmes = Programmes.GetAll();
+        ShowFirstPage();
+    }
+
+    private void ChangeClass(ClassSelection selection)
+    {
+        _class = selection;
+        ShowFirstPage();
+    }
+
+    private void ShowFirstPage() => Load(1);
+
+    private void Load(int page)
+    {
+        var filter = new SubjectFilter(_search, _class.ProgrammeId, _class.Semester);
+        _counts = Subjects.CountByClass();
+        _subjects = Subjects.Search(filter, page, Preferences.PageSize);
+
+        // Deleting the last row of the last page leaves that page empty, so step back.
+        if (page > _subjects.PageCount)
+        {
+            _subjects = Subjects.Search(filter, _subjects.PageCount, Preferences.PageSize);
+        }
+    }
+
+    private void Delete()
+    {
+        Subjects.Delete(_pendingDelete!.Id);
+        Notifications.Show($"{_pendingDelete.Name} was deleted.");
+        _pendingDelete = null;
+        Load(_subjects.Page);
+    }
+}

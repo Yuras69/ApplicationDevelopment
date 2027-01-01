@@ -1,0 +1,39 @@
+@* Numbered pages for any paged list. Long lists show the ends and the pages near this one. *@
+<div class="pager">
+    <span>@Summary</span>
+    @if (PageCount > 1)
+    {
+        <nav aria-label="Pages">
+            <button disabled="@(Page <= 1)" @onclick="() => PageChanged.InvokeAsync(Page - 1)">Back</button>
+            @{ var previous = 0; }
+            @foreach (var number in VisiblePages)
+            {
+                @if (number > previous + 1)
+                {
+                    <span>…</span>
+                }
+                <button aria-label="Page @number" aria-current="@(number == Page ? "page" : null)"
+                        @onclick="() => PageChanged.InvokeAsync(number)">@number</button>
+                previous = number;
+            }
+            <button disabled="@(Page >= PageCount)" @onclick="() => PageChanged.InvokeAsync(Page + 1)">Next</button>
+        </nav>
+    }
+</div>
+
+@code {
+    private const int Neighbours = 3;
+
+    [Parameter, EditorRequired] public int Page { get; set; }
+    [Parameter, EditorRequired] public int PageSize { get; set; }
+    [Parameter, EditorRequired] public int PageCount { get; set; }
+    [Parameter, EditorRequired] public int TotalCount { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+
+    private IEnumerable<int> VisiblePages => Enumerable.Range(1, PageCount)
+        .Where(number => number == 1 || number == PageCount || Math.Abs(number - Page) <= Neighbours);
+
+    private string Summary => TotalCount == 0
+        ? "Nothing to show"
+        : $"{(Page - 1) * PageSize + 1} to {Math.Min(Page * PageSize, TotalCount)} of {TotalCount}";
+}

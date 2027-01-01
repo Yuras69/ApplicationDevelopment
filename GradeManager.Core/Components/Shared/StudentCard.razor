@@ -1,0 +1,32 @@
+@* The record card beside the register, showing one student in full. *@
+<aside class="card" aria-label="Student record">
+    <div class="card-head">
+        <div>
+            <h2>@Student.FullName</h2>
+            <p class="figures">@Student.StudentNumber</p>
+        </div>
+        <StudentPhoto Photo="Student.Photo">No photo</StudentPhoto>
+    </div>
+
+    <dl>
+        <dt>Class</dt><dd>@Student.ProgrammeCode, semester @Student.Semester</dd>
+        <dt>Email</dt><dd>@(Student.Email ?? NotRecorded)</dd>
+        <dt>Phone</dt><dd class="figures">@(Student.Phone ?? NotRecorded)</dd>
+        <dt>Born</dt><dd>@(Student.DateOfBirth?.ToString("d MMMM yyyy") ?? NotRecorded)</dd>
+        <dt>Status</dt><dd>@(Student.IsActive ? "Active" : "Inactive")</dd>
+    </dl>
+
+    <div class="card-actions">
+        <a class="button" href="/students/@Student.Id">Edit record</a>
+        <button class="link" @onclick="OnToggleActive">@(Student.IsActive ? "Deactivate" : "Reactivate")</button>
+        <button class="link danger" @onclick="OnDelete">Delete</button>
+    </div>
+</aside>
+
+@code {
+    private const string NotRecorded = "Not recorded";
+
+    [Parameter, EditorRequired] public Student Student { get; set; } = new();
+    [Parameter] public EventCallback OnToggleActive { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+}

@@ -1,0 +1,19 @@
+@* Asks before a permanent action. Show it by rendering it, hide it by not rendering it. *@
+<div class="dialog-backdrop">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-label="@Title">
+        <h2>@Title</h2>
+        <p>@Message</p>
+        <div class="actions">
+            <button class="button" @onclick="OnCancel">Cancel</button>
+            <button class="button danger" @onclick="OnConfirm">@ConfirmLabel</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Message { get; set; } = "";
+    [Parameter] public string ConfirmLabel { get; set; } = "Delete";
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

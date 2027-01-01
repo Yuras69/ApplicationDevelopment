@@ -1,0 +1,151 @@
+@page "/"
+@page "/students"
+@inject NotificationService Notifications
+@inject PreferenceService Preferences
+@inject ProgrammeService Programmes
+@inject StudentService Students
+
+@if (_programmes.Count == 0)
+{
+    <section class="sheet padded">
+        <h1>Your register is empty</h1>
+        <p>Start by writing in a programme. Students and subjects each belong to one.</p>
+        <a class="button primary" href="/programmes">Add a programme</a>
+        <p class="hint">Just trying it out? Sample records are in <a href="/settings">Settings</a>.</p>
+    </section>
+}
+else
+{
+    <div class="sheet register">
+        <ClassIndex AllLabel="@Everyone" Programmes="_programmes" Counts="_counts"
+                    Selected="_class" SelectedChanged="ChangeClass" />
+
+        <section class="roll">
+            <header class="sheet-head">
+                <h1>@ClassIndex.Describe(_class, _programmes, Everyone)</h1>
+                <a class="button primary" href="/students/new">Add student</a>
+            </header>
+
+            <div class="finder">
+                <input type="search" aria-label="Find a student" placeholder="Find by name, ID or programme"
+                       @bind="_search" @bind:event="oninput" @bind:after="ShowFirstPage" />
+                <Choices T="bool?" Label="Status" Options="Statuses" Value="_status" ValueChanged="ChangeStatus" />
+            </div>
+
+            @if (_students.Items.Count == 0)
+            {
+                <p class="nothing">No students here. Try another class or a shorter search.</p>
+            }
+            else
+            {
+                <table class="ruled">
+                    <thead>
+                        <tr><th class="margin">ID</th><th>Name</th><th>Class</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var student in _students.Items)
+                        {
+                            <tr @key="student.Id" class="@RowClass(student)" @onclick="() => Open(student.Id)">
+                                <td class="margin figures">@student.StudentNumber</td>
+                                <td><button class="name">@student.FullName</button></td>
+                                <td>@student.ProgrammeCode, sem @student.Semester</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <Pager Page="_students.Page" PageSize="_students.PageSize" PageCount="_students.PageCount"
+                   TotalCount="_students.TotalCount" PageChanged="Load" />
+        </section>
+
+        @if (_open is not null)
+        {
+            <StudentCard Student="_open" OnToggleActive="ToggleActive" OnDelete="() => _isDeleting = true" />
+        }
+    </div>
+}
+
+@if (_isDeleting && _open is not null)
+{
+    <ConfirmDialog Title="@($"Delete {_open.FullName}?")"
+                   Message="This permanently removes the record. To keep it but take the student off the active register, deactivate them instead."
+                   OnConfirm="Delete" OnCancel="() => _isDeleting = false" />
+}
+
+@code {
+    private const string Everyone = "All students";
+
+    private static readonly (bool? Value, string Text)[] Statuses =
+        [(true, "Active"), (false, "Inactive"), (null, "Both")];
+
+    private List<Programme> _programmes = [];
+    private List<ClassCount> _counts = [];
+    private PagedResult<Student> _students = new([], 0, 1, 1);
+
+    private ClassSelection _class = new();
+    private string _search = "";
+    private bool? _status = true;
+
+    private Student? _open;
+    private bool _isDeleting;
+
+    protected override void OnInitialized()
+    {
+        _programmes = Programmes.GetAll();
+        ShowFirstPage();
+    }
+
+    private string RowClass(Student student) =>
+        (student.Id == _open?.Id ? "open " : "") + (student.IsActive ? "" : "inactive");
+
+    private void ChangeClass(ClassSelection selection)
+    {
+        _class = selection;
+        ShowFirstPage();
+    }
+
+    private void ChangeStatus(bool? status)
+    {
+        _status = status;
+        ShowFirstPage();
+    }
+
+    // A new filter can have fewer pages, so always return to the first one.
+    private void ShowFirstPage() => Load(1);
+
+    private void Load(int page)
+    {
+        var filter = new StudentFilter(_search, _class.ProgrammeId, _class.Semester, _status);
+        _counts = Students.CountByClass(_status);
+        _students = Students.Search(filter, page, Preferences.PageSize);
+
+        // Deleting the last row of the last page leaves that page empty, so step back.
+        if (page > _students.PageCount)
+        {
+            _students = Students.Search(filter, _students.PageCount, Preferences.PageSize);
+        }
+
+        // Keep the open card if its student is still listed. Otherwise open the first one.
+        var next = _students.Items.FirstOrDefault(student => student.Id == _open?.Id)
+                   ?? _students.Items.FirstOrDefault();
+        _open = next is null ? null : Students.Get(next.Id);
+    }
+
+    private void Open(int id) => _open = Students.Get(id);
+
+    private void ToggleActive()
+    {
+        Students.SetActive(_open!.Id, !_open.IsActive);
+        Notifications.Show($"{_open.FullName} is now {(_open.IsActive ? "inactive" : "active")}.");
+        Load(_students.Page);
+    }
+
+    private void Delete()
+    {
+        Students.Delete(_open!.Id);
+        Notifications.Show($"{_open.FullName} was deleted.");
+        _isDeleting = false;
+        Load(_students.Page);
+    }
+}

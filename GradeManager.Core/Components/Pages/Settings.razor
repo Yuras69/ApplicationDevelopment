@@ -1,0 +1,107 @@
+@page "/settings"
+@inject AuthService Auth
+@inject NotificationService Notifications
+@inject PreferenceService Preferences
+@inject SampleDataService SampleData
+
+<section class="sheet padded">
+    <h1>Settings</h1>
+
+    <div class="setting">
+        <h2>Theme</h2>
+        <Choices Label="Theme" Options="Themes" @bind-Value="Preferences.Theme" />
+    </div>
+
+    <div class="setting">
+        <h2>Rows on each page</h2>
+        <Choices Label="Rows on each page" Options="PageSizes" @bind-Value="Preferences.PageSize" />
+    </div>
+
+    <div class="setting">
+        <h2>Password</h2>
+        <form class="form" @onsubmit="ChangePassword">
+            <Alert Message="@_error" />
+            <FormLine Label="Current one"><input type="password" @bind="_currentPassword" /></FormLine>
+            <FormLine Label="New one"><input type="password" @bind="_newPassword" /></FormLine>
+            <FormLine Label="New one again"><input type="password" @bind="_repeatedPassword" /></FormLine>
+            <div class="form-foot"><button class="button primary" type="submit">Change password</button></div>
+        </form>
+    </div>
+
+    <div class="setting">
+        <h2>Recovery code</h2>
+        <div>
+            @if (_recoveryCode is null)
+            {
+                <p>Lost the code you wrote down? Type your current password above, then get a new one.</p>
+                <button class="button" @onclick="RenewRecoveryCode">Get a new code</button>
+            }
+            else
+            {
+                <p>Write this down. It replaces your old code and will not be shown again.</p>
+                <p class="recovery-code">@_recoveryCode</p>
+            }
+        </div>
+    </div>
+
+    @if (SampleData.CanLoad)
+    {
+        <div class="setting">
+            <h2>Sample records</h2>
+            <div>
+                <p>Fill the register with 45 invented students and 6 subjects.</p>
+                <button class="button" @onclick="LoadSampleData">Add sample records</button>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly (Theme Value, string Text)[] Themes =
+        [(Theme.System, "Same as Windows"), (Theme.Light, "Light"), (Theme.Dark, "Dark")];
+
+    private static readonly IEnumerable<(int Value, string Text)> PageSizes =
+        PreferenceService.PageSizes.Select(size => (size, size.ToString()));
+
+    private string _currentPassword = "";
+    private string _newPassword = "";
+    private string _repeatedPassword = "";
+    private string? _recoveryCode;
+    private string? _error;
+
+    private void ChangePassword() => Run(() =>
+    {
+        if (_newPassword != _repeatedPassword)
+        {
+            throw new AppException("The two new passwords do not match.");
+        }
+        Auth.ChangePassword(_currentPassword, _newPassword);
+        _currentPassword = _newPassword = _repeatedPassword = "";
+        Notifications.Show("Your password was changed.");
+    });
+
+    private void RenewRecoveryCode() => Run(() =>
+    {
+        _recoveryCode = Auth.RenewRecoveryCode(_currentPassword);
+        _currentPassword = "";
+    });
+
+    private void LoadSampleData()
+    {
+        SampleData.Load();
+        Notifications.Show("Sample records were added.");
+    }
+
+    private void Run(Action action)
+    {
+        _error = null;
+        try
+        {
+            action();
+        }
+        catch (AppException exception)
+        {
+            _error = exception.Message;
+        }
+    }
+}
